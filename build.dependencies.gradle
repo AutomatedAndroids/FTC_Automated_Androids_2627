@@ -1,7 +1,7 @@
 repositories {
     mavenCentral()
     google() // Needed for androidx
-    maven { url = "https://mymaven.bylazar.com/releases" } // Pedro Pathing + Panels
+    maven { url = 'https://repo.dairy.foundation/releases/' } // Pedro Pathing AutoTune (Sloth)
 }
 
 dependencies {
@@ -15,10 +15,9 @@ dependencies {
     implementation 'org.firstinspires.ftc:Vision:11.2.1'
     implementation 'androidx.appcompat:appcompat:1.2.0'
 
-    // Pedro Pathing - path following + localization (goBILDA Pinpoint)
-    implementation 'com.pedropathing:ftc:2.1.2'
-    implementation 'com.pedropathing:telemetry:1.0.0'
-    implementation 'com.bylazar:fullpanels:1.0.12'
+    // Pedro Pathing 3 - path following (Foresight) + localization (goBILDA Pinpoint) + AutoTune
+    implementation 'com.pedropathing:revhub:3.0.2'
+    implementation 'com.pedropathing:tuning:1.0.3-beta.1' // 1.0.2 has a bug that registers no AutoTune procedures
 
     // FTCLib - command-based framework, gamepad/drive helpers, PID
     implementation 'org.ftclib.ftclib:core:2.1.1'

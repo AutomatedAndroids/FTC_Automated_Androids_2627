@@ -1,14 +1,15 @@
 package org.firstinspires.ftc.teamcode.opmodes;
 
+import static com.pedropathing.api.Paths.line;
+
 import com.pedropathing.follower.Follower;
-import com.pedropathing.geometry.BezierLine;
-import com.pedropathing.geometry.Pose;
-import com.pedropathing.paths.PathChain;
+import com.pedropathing.math.Pose;
+import com.pedropathing.paths.Path;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
-import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
+import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.vision.LimelightAprilTagSubsystem;
 
 /**
@@ -29,34 +30,31 @@ public class RobotAutonomous extends LinearOpMode {
 
     @Override
     public void runOpMode() throws InterruptedException {
-        Follower follower = Constants.createFollower(hardwareMap);
-        follower.setStartingPose(startPose);
+        Follower follower = Constants.create(hardwareMap);
+        follower.setPose(startPose);
 
         LimelightAprilTagSubsystem limelight = new LimelightAprilTagSubsystem(hardwareMap);
 
-        PathChain drivePath = follower.pathBuilder()
-                .addPath(new BezierLine(startPose, endPose))
-                .setLinearHeadingInterpolation(startPose.getHeading(), endPose.getHeading())
-                .build();
+        Path drivePath = line(startPose, endPose).linear(startPose, endPose);
 
         waitForStart();
         if (isStopRequested()) return;
 
-        follower.followPath(drivePath);
+        follower.follow(drivePath);
         while (opModeIsActive() && follower.isBusy()) {
             follower.update();
 
             // Relocalize off the AprilTag whenever one is visible, fusing it with the Pinpoint
             // pose Pedro is already tracking. See LimelightAprilTagSubsystem.getFieldPoseMT2().
-            limelight.updateRobotYaw(Math.toDegrees(follower.getHeading()));
+            limelight.updateRobotYaw(Math.toDegrees(follower.pose().heading()));
             limelight.update();
             Pose visionPose = limelight.getFieldPoseMT2();
             if (visionPose != null) {
                 follower.setPose(visionPose);
             }
 
-            telemetry.addData("x", follower.getPose().getX());
-            telemetry.addData("y", follower.getPose().getY());
+            telemetry.addData("x", follower.pose().x());
+            telemetry.addData("y", follower.pose().y());
             telemetry.update();
         }
 
@@ -65,16 +63,15 @@ public class RobotAutonomous extends LinearOpMode {
 
     /** Spins in place to center TARGET_TAG_ID using the Limelight, then stops. */
     private void alignToTag(Follower follower, LimelightAprilTagSubsystem limelight) {
-        follower.startTeleopDrive();
         ElapsedTime timer = new ElapsedTime();
 
         while (opModeIsActive() && timer.seconds() < ALIGN_TIMEOUT_SECONDS) {
             follower.update();
-            limelight.updateRobotYaw(Math.toDegrees(follower.getHeading()));
+            limelight.updateRobotYaw(Math.toDegrees(follower.pose().heading()));
             limelight.update();
 
             if (!limelight.canSeeTag(TARGET_TAG_ID)) {
-                follower.setTeleOpDrive(0, 0, 0, true);
+                follower.manual(0, 0, 0);
                 telemetry.addLine("Searching for tag " + TARGET_TAG_ID + "...");
                 telemetry.update();
                 continue;
@@ -82,7 +79,7 @@ public class RobotAutonomous extends LinearOpMode {
 
             double tx = limelight.getTx();
             if (Math.abs(tx) <= AIM_TOLERANCE_DEGREES) {
-                follower.setTeleOpDrive(0, 0, 0, true);
+                follower.manual(0, 0, 0);
                 telemetry.addLine("Aligned on tag " + TARGET_TAG_ID);
                 telemetry.update();
                 break;
@@ -90,13 +87,13 @@ public class RobotAutonomous extends LinearOpMode {
 
             // Flip the sign here if the robot turns away from the tag on your robot.
             double turn = -AIM_KP * tx;
-            follower.setTeleOpDrive(0, 0, turn, true);
+            follower.manual(0, 0, turn);
 
             telemetry.addData("tx", tx);
             telemetry.update();
         }
 
-        follower.setTeleOpDrive(0, 0, 0, true);
+        follower.stop();
         follower.update();
     }
 }

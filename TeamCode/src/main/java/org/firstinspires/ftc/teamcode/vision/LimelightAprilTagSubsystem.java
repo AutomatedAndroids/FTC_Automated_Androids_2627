@@ -1,15 +1,14 @@
 package org.firstinspires.ftc.teamcode.vision;
 
 import com.arcrobotics.ftclib.command.SubsystemBase;
-import com.pedropathing.ftc.FTCCoordinates;
-import com.pedropathing.geometry.PedroCoordinates;
-import com.pedropathing.geometry.Pose;
+import com.pedropathing.math.Pose;
 import com.qualcomm.hardware.limelightvision.LLResult;
 import com.qualcomm.hardware.limelightvision.LLResultTypes;
 import com.qualcomm.hardware.limelightvision.Limelight3A;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -74,6 +73,31 @@ public class LimelightAprilTagSubsystem extends SubsystemBase {
         return hasTarget() ? latestResult.getFiducialResults() : List.of();
     }
 
+    /** IDs of every AprilTag currently visible (empty if none). */
+    public List<Integer> getVisibleTagIds() {
+        List<Integer> ids = new ArrayList<>();
+        for (LLResultTypes.FiducialResult f : getFiducials()) {
+            ids.add(f.getFiducialId());
+        }
+        return ids;
+    }
+
+    /**
+     * Angle in degrees between the plane of the tag and the ground plane: 90 = tag mounted
+     * vertically, 0 = tag lying flat. Returns NaN if the tag's 3D pose isn't available.
+     *
+     * Uses the tag pose in robot space, where a tag squarely facing the robot has zero rotation
+     * and its face normal points along robot +X. Yaw and roll spin the tag about axes that keep
+     * its tilt unchanged, so only pitch tips it toward the floor: angle = 90 - |pitch|.
+     * Assumes the robot is sitting flat and the camera's mounting pose is set correctly in the
+     * Limelight web UI. Otherwise robot space doesn't line up with the field.
+     */
+    public static double getTagAngleToGroundDeg(LLResultTypes.FiducialResult tag) {
+        Pose3D tagPose = tag.getTargetPoseRobotSpace();
+        if (tagPose == null) return Double.NaN;
+        return 90.0 - Math.abs(tagPose.getOrientation().getPitch());
+    }
+
     /** True if the given AprilTag id is currently visible. */
     public boolean canSeeTag(int id) {
         for (LLResultTypes.FiducialResult f : getFiducials()) {
@@ -85,7 +109,7 @@ public class LimelightAprilTagSubsystem extends SubsystemBase {
     /**
      * Field-space robot pose from MegaTag2, converted into Pedro Pathing's coordinate system so
      * it can be passed straight to follower.setPose(...) to relocalize off the AprilTag
-     * (mirrors the pattern from https://pedropathing.com/docs/pathing/examples/apriltags).
+     * (conversion from https://pedropathing.com/docs/pathing/reference/coordinates).
      * Requires updateRobotYaw(...) to have been called this loop, and a tag to be visible.
      * Returns null if no valid MegaTag2 pose is available.
      */
@@ -93,12 +117,13 @@ public class LimelightAprilTagSubsystem extends SubsystemBase {
         if (!hasTarget()) return null;
         Pose3D botpose = latestResult.getBotpose_MT2();
         if (botpose == null) return null;
-        // Limelight reports meters; Pedro Pathing works in inches.
+        // Limelight reports meters in FTC field coordinates (origin at field center); Pedro Pathing
+        // works in inches with the origin in the bottom-left corner and axes rotated 90 degrees.
+        // Pedro 3 has no built-in converter, so rotate + translate by hand.
         double xIn = botpose.getPosition().x * 39.3700787;
         double yIn = botpose.getPosition().y * 39.3700787;
         double headingRad = Math.toRadians(botpose.getOrientation().getYaw());
-        return new Pose(xIn, yIn, headingRad, FTCCoordinates.INSTANCE)
-                .getAsCoordinateSystem(PedroCoordinates.INSTANCE);
+        return new Pose(yIn + 72, 72 - xIn, headingRad - Math.PI / 2);
     }
 
     public Limelight3A getLimelight() {
