@@ -49,6 +49,7 @@ public class RobotTeleop extends LinearOpMode {
     // to REST. Tune these positions (0..1) to the servo's actual travel.
     public double SHOOTER_BALL_BIG = 0.54;
     public double SHOOTER_BALL_SMALL = 0.46;
+    public static final double TARGET_VELOCITY = (2000/60)*28;
     public static final double SHOOTER_BALL_TWITCH_MS = 150;
 
     @Override
@@ -66,7 +67,7 @@ public class RobotTeleop extends LinearOpMode {
         DcMotor feed = hardwareMap.get(DcMotor.class, "feed");
         DcMotorEx shooter = hardwareMap.get(DcMotorEx.class, "shoot");
 
-
+        shooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         intake.setDirection(DcMotor.Direction.REVERSE);
         shooterBall.setPosition(SHOOTER_BALL_BIG);
         ElapsedTime twitchTimer = new ElapsedTime();
@@ -131,7 +132,7 @@ public class RobotTeleop extends LinearOpMode {
                     shooting = false;
                 }
                 else{
-                    shooter.setPower(1);
+                    shooter.setVelocity(TARGET_VELOCITY);
                     shooting = true;
                 }
             }
