@@ -87,6 +87,13 @@ public class LimelightAprilTagSubsystem extends SubsystemBase {
         return ids;
     }
 
+    public LLResultTypes.FiducialResult getTag(int id) {
+        for (LLResultTypes.FiducialResult f : getFiducials()) {
+            if (f.getFiducialId() == id) { return f; }
+        }
+        return null;
+    }
+
     /**
      * Angle in degrees between the plane of the tag and the ground plane: 90 = tag mounted
      * vertically, 0 = tag lying flat. Returns NaN if the tag's 3D pose isn't available.
@@ -101,6 +108,12 @@ public class LimelightAprilTagSubsystem extends SubsystemBase {
         Pose3D tagPose = tag.getTargetPoseRobotSpace();
         if (tagPose == null) return Double.NaN;
         return 90.0 - Math.abs(tagPose.getOrientation().getPitch());
+    }
+
+    public static double getTagAngleYaw(LLResultTypes.FiducialResult tag) {
+        Pose3D tagPose = tag.getTargetPoseRobotSpace();
+        if (tagPose == null) return Double.NaN;
+        return tagPose.getOrientation().getYaw();
     }
 
     /** True if the given AprilTag id is currently visible. */
