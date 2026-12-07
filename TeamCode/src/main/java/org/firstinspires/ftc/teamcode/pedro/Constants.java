@@ -14,6 +14,8 @@ import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
+import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
+
 /**
  * Pedro Pathing 3 configuration for this robot.
  *
@@ -33,64 +35,53 @@ import com.qualcomm.robotcore.hardware.HardwareMap;
 public class Constants {
 
     // Drivetrain motor names must match the names configured on the Driver Station robot config.
-    public static MecanumConfig drivetrainConfig = new MecanumConfig(
-            c -> {
-                c.frontLeftName.set("flmotor");
-                c.backLeftName.set("blmotor");
-                c.frontRightName.set("frmotor");
-                c.backRightName.set("brmotor");
-                c.frontLeftDirection.set(DcMotorSimple.Direction.REVERSE);
-                c.backLeftDirection.set(DcMotorSimple.Direction.REVERSE);
-                c.frontRightDirection.set(DcMotorSimple.Direction.FORWARD);
-                c.backRightDirection.set(DcMotorSimple.Direction.FORWARD);
-                c.manualBrakeMode.set(true);
-            }
-    );
+    public static MecanumConfig drivetrainConfig = new MecanumConfig(c -> {
+        c.frontLeftName.set("flmotor");
+        c.frontRightName.set("frmotor");
+        c.backLeftName.set("blmotor");
+        c.backRightName.set("brmotor");
+        c.frontLeftDirection.set(DcMotorSimple.Direction.REVERSE);
+        c.frontRightDirection.set(DcMotorSimple.Direction.FORWARD);
+        c.backLeftDirection.set(DcMotorSimple.Direction.REVERSE);
+        c.backRightDirection.set(DcMotorSimple.Direction.FORWARD);
+        c.manualBrakeMode.set(true);
+    });
 
-    // goBILDA Pinpoint Odometry Computer configuration.
-    // "pinpoint" must match the I2C device name in the Driver Station robot config
-    // (wire it to any I2C port EXCEPT port 0, which is reserved for the hub's own IMU).
-    public static PinpointConfig localizerConfig = new PinpointConfig(
-            c -> {
-                c.name.set("pinpoint");
-                // Offsets (inches) from the robot's center of rotation to each pod, found via the
-                // "Pinpoint Tuner" AutoTune procedure. xPodOffset is the forward (X) pod's sideways
-                // offset, yPodOffset is the strafe (Y) pod's forward offset (Pedro 2's forwardPodY /
-                // strafePodX). Placeholder values below MUST be replaced for your robot.
-                c.xPodOffset.set(0.75);
-                c.yPodOffset.set(-6.6);
-                // Swap this to goBILDA_SWINGARM_POD if you're using the newer swingarm odometry pods
-                // instead of the 4-bar pods.
-                c.podType.set(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD);
-                c.xPodDirection.set(GoBildaPinpointDriver.EncoderDirection.FORWARD);
-                c.yPodDirection.set(GoBildaPinpointDriver.EncoderDirection.FORWARD);
-            }
-    );
+    public static PinpointConfig localizerConfig = new PinpointConfig(c -> {
+        c.name.set("pinpoint");
+        c.podType.set(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD);
+        c.xPodOffset.set(-2.709659366157111);
+        c.yPodOffset.set(-5.352217907042016);
+        c.xPodDirection.set(GoBildaPinpointDriver.EncoderDirection.FORWARD);
+        c.yPodDirection.set(GoBildaPinpointDriver.EncoderDirection.FORWARD);
+        c.globalDistanceUnit.set(DistanceUnit.INCH);
+        c.offsetUnits.set(DistanceUnit.INCH);
+    });
 
     // Replace this whole block with the output of the Foresight Tuner.
     public static ForesightConfig foresightConfig = new ForesightConfig(
             c -> {
-                Controller primaryTranslationalForward = Controller.proportional(0.3);
-                Controller secondaryTranslationalForward = Controller.proportional(0.1);
-                Controller primaryTranslationalLateral = Controller.proportional(0.3);
-                Controller secondaryTranslationalLateral = Controller.proportional(0.1);
+                Controller primaryTranslationalForward = Controller.proportional(0.3168579203703306);
+                Controller secondaryTranslationalForward = Controller.proportional(0.11707053497727324);
+                Controller primaryTranslationalLateral = Controller.proportional(0.3920400797234169);
+                Controller secondaryTranslationalLateral = Controller.proportional(0.14484833395394223);
 
                 c.forwardTranslational.set(Controller.piecewise(secondaryTranslationalForward).put(2.5, primaryTranslationalForward));
                 c.strafeTranslational.set(Controller.piecewise(secondaryTranslationalLateral).put(2.5, primaryTranslationalLateral));
 
-                c.coast.set(Controller.proportionalFeedforward(0.010978350889324107));
-                c.brake.set(Controller.proportionalFeedforward(0.008731598255925491));
+                c.coast.set(Controller.proportionalFeedforward(0.01664111915264529));
+                c.brake.set(Controller.proportionalFeedforward(0.014144951279748498));
 
-                c.headingFeedback.set(Controller.proportional(5.258721785960744));
-                c.headingBrakeCoefficients.set(Vector2D.cartesian(0.05642143125655298, 0.0063829525363003695));
+                c.headingFeedback.set(Controller.proportional(4.681781319007564));
+                c.headingBrakeCoefficients.set(Vector2D.cartesian(0.04827525804204384, 0.0056879314087343235));
 
-                c.linearBrakeCoefficients.set(Matrix.diag(0.10605894992901523, 0.08719146175596092));
-                c.quadraticBrakeCoefficients.set(Matrix.diag(0.0014663966976606565, 0.0013837064502458813));
+                c.linearBrakeCoefficients.set(Matrix.diag(0.06163248024427606, 0.04731406096967603));
+                c.quadraticBrakeCoefficients.set(Matrix.diag(0.0017055682325677864, 0.002389803793267666));
 
-                c.maxAchievableForwardVelocity.set(72.72923108818539);
-                c.maxAchievableStrafeVelocity.set(52.34323936525474);
-                c.naturalForwardDeceleration.set(85.01144677379789);
-                c.naturalStrafeDeceleration.set(104.49787535782846);
+                c.maxAchievableForwardVelocity.set(55.29933810873964);
+                c.maxAchievableStrafeVelocity.set(45.67111582776761);
+                c.naturalForwardDeceleration.set(25.785870240444634);
+                c.naturalStrafeDeceleration.set(40.82388655471553);
             }
     );
 
