@@ -10,25 +10,23 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.pedro.Constants;
+import org.firstinspires.ftc.teamcode.pedro.GoalAligner;
+import org.firstinspires.ftc.teamcode.pedro.PoseStorage;
+import org.firstinspires.ftc.teamcode.vision.AprilTagLocalizer;
 import org.firstinspires.ftc.teamcode.vision.LimelightAprilTagSubsystem;
 
 /**
- * Example autonomous: drives a simple Pedro Pathing path off Pinpoint localization, then uses
- * the Limelight to verify/align on an AprilTag before finishing. Replace startPose/endPose and
- * TARGET_TAG_ID with real values for your field setup.
+ * Example autonomous: drives a simple Pedro Pathing path off Pinpoint localization, correcting X/Y
+ * off the goal AprilTag (AprilTagLocalizer) whenever it's visible, then turns in place to aim the
+ * fixed shooter at the blue basket (GoalAligner). Replace startPose/endPose with real values.
  */
 @Autonomous(name = "Robot Autonomous", group = "Competition")
 public class RobotAutonomous extends LinearOpMode {
 
-    public static final int TARGET_TAG_ID = 20;
-    public static final double AIM_KP = 0.025;
-    public static final double AIM_TOLERANCE_DEGREES = 1.0;
     public static final double ALIGN_TIMEOUT_SECONDS = 2.5;
 
     private final Pose startPose = new Pose(0, 0, 0);
     private final Pose endPose = new Pose(24, 0, 0);
-
-
 
     @Override
     public void runOpMode() throws InterruptedException {
@@ -36,6 +34,8 @@ public class RobotAutonomous extends LinearOpMode {
         follower.setPose(startPose);
 
         LimelightAprilTagSubsystem limelight = new LimelightAprilTagSubsystem(hardwareMap);
+        AprilTagLocalizer tagLocalizer = new AprilTagLocalizer(limelight);
+        GoalAligner goalAligner = new GoalAligner(false);
 
         Path drivePath = line(startPose, endPose).linear(startPose, endPose);
 
@@ -44,58 +44,40 @@ public class RobotAutonomous extends LinearOpMode {
 
         follower.follow(drivePath);
         while (opModeIsActive() && follower.isBusy()) {
-            follower.update();
-
-            // Relocalize off the AprilTag whenever one is visible, fusing it with the Pinpoint
-            // pose Pedro is already tracking. See LimelightAprilTagSubsystem.getFieldPoseMT2().
-            limelight.updateRobotYaw(Math.toDegrees(follower.pose().heading()));
-            limelight.update();
-            Pose visionPose = limelight.getFieldPoseMT2();
-            if (visionPose != null) {
-                follower.setPose(visionPose);
-            }
-
+            updateLocalization(follower, limelight, tagLocalizer);
             telemetry.addData("x", follower.pose().x());
             telemetry.addData("y", follower.pose().y());
+            telemetry.addData("tag relocalize", tagLocalizer.getStatus());
             telemetry.update();
         }
 
-        alignToTag(follower, limelight);
+        alignToGoal(follower, limelight, tagLocalizer, goalAligner);
+        PoseStorage.pose = follower.pose();
     }
 
-    /** Spins in place to center TARGET_TAG_ID using the Limelight, then stops. */
-    private void alignToTag(Follower follower, LimelightAprilTagSubsystem limelight) {
+    private void updateLocalization(Follower follower, LimelightAprilTagSubsystem limelight,
+                                    AprilTagLocalizer tagLocalizer) {
+        follower.update();
+        limelight.updateRobotYaw(Math.toDegrees(follower.pose().heading()));
+        limelight.update();
+        tagLocalizer.update(follower);
+        PoseStorage.pose = follower.pose();
+    }
+
+    /** Holds position and turns the shooter onto the basket using Pedro's heading control. */
+    private void alignToGoal(Follower follower, LimelightAprilTagSubsystem limelight,
+                             AprilTagLocalizer tagLocalizer, GoalAligner goalAligner) {
         ElapsedTime timer = new ElapsedTime();
-
+        follower.hold(goalAligner.aimPose(follower.pose()));
         while (opModeIsActive() && timer.seconds() < ALIGN_TIMEOUT_SECONDS) {
-            follower.update();
-            limelight.updateRobotYaw(Math.toDegrees(follower.pose().heading()));
-            limelight.update();
-
-            if (!limelight.canSeeTag(TARGET_TAG_ID)) {
-                follower.manual(0, 0, 0);
-                telemetry.addLine("Searching for tag " + TARGET_TAG_ID + "...");
-                telemetry.update();
-                continue;
-            }
-
-            double tx = limelight.getTx();
-            if (Math.abs(tx) <= AIM_TOLERANCE_DEGREES) {
-                follower.manual(0, 0, 0);
-                telemetry.addLine("Aligned on tag " + TARGET_TAG_ID);
-                telemetry.update();
-                break;
-            }
-
-            // Flip the sign here if the robot turns away from the tag on your robot.
-            double turn = -AIM_KP * tx;
-            follower.manual(0, 0, turn);
-
-            telemetry.addData("tx", tx);
+            updateLocalization(follower, limelight, tagLocalizer);
+            if (goalAligner.isAligned(follower.pose())) break;
+            telemetry.addData("aim error (deg)", "%.1f",
+                    Math.toDegrees(goalAligner.headingError(follower.pose())));
             telemetry.update();
         }
-
-        follower.stop();
+        // Re-hold at the final aim (the pose may have been corrected while turning).
+        follower.hold(goalAligner.aimPose(follower.pose()));
         follower.update();
     }
 }

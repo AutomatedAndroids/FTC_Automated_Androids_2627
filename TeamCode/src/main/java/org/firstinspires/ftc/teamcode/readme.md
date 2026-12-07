@@ -1,131 +1,151 @@
-## TeamCode Module
+# TeamCode: robot code guide (read this first)
 
-Welcome!
+FTC **DECODE (2025-2026)** robot. Mecanum drive, goBILDA Pinpoint odometry, Limelight 3A for
+AprilTags, and a **fixed shooter** (no turret: the whole robot turns to aim). Everything the team
+writes lives under `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/`. The
+`FtcRobotController` module is the stock FTC SDK app and its samples. Don't edit it.
 
-This module, TeamCode, is the place where you will write/paste the code for your team's
-robot controller App. This module is currently empty (a clean slate) but the
-process for adding OpModes is straightforward.
+## Build / stack
 
-## Creating your own OpModes
+| Thing | Version / where |
+|---|---|
+| FTC SDK | 11.2.1 (`build.dependencies.gradle`) |
+| Pedro Pathing | 3.0.2 (`com.pedropathing:revhub`), AutoTune `tuning:1.0.3-beta.1` (1.0.2 registers no procedures) |
+| FTCLib | core 2.1.1 (`GamepadEx`, controllers) |
+| Gradle | wrapper 9.1.0, Android Studio JBR as JDK |
 
-The easiest way to create your own OpMode is to copy a Sample OpMode and make it your own.
+Compile check from WSL (the Android SDK lives on the Windows side):
+```
+cmd.exe /c "set JAVA_HOME=C:\Program Files\Android\Android Studio\jbr&& gradlew.bat :TeamCode:compileDebugJavaWithJavac --offline -q"
+```
+Note: `git status` shows almost every SDK file as modified. Those are **line-ending (CRLF) changes
+only**, with no real content differences. Don't commit them by accident. Branches: `master` (main), `testing`.
 
-Sample opmodes exist in the FtcRobotController module.
-To locate these samples, find the FtcRobotController module in the "Project/Android" tab.
-
-Expand the following tree elements:
- FtcRobotController/java/org.firstinspires.ftc.robotcontroller/external/samples
-
-### Naming of Samples
-
-To gain a better understanding of how the samples are organized, and how to interpret the
-naming system, it will help to understand the conventions that were used during their creation.
-
-These conventions are described (in detail) in the sample_conventions.md file in this folder.
-
-To summarize: A range of different samples classes will reside in the java/external/samples.
-The class names will follow a naming convention which indicates the purpose of each class.
-The prefix of the name will be one of the following:
-
-Basic:  	This is a minimally functional OpMode used to illustrate the skeleton/structure
-            of a particular style of OpMode.  These are bare bones examples.
-
-Sensor:    	This is a Sample OpMode that shows how to use a specific sensor.
-            It is not intended to drive a functioning robot, it is simply showing the minimal code
-            required to read and display the sensor values.
-
-Robot:	    This is a Sample OpMode that assumes a simple two-motor (differential) drive base.
-            It may be used to provide a common baseline driving OpMode, or
-            to demonstrate how a particular sensor or concept can be used to navigate.
-
-Concept:	This is a sample OpMode that illustrates performing a specific function or concept.
-            These may be complex, but their operation should be explained clearly in the comments,
-            or the comments should reference an external doc, guide or tutorial.
-            Each OpMode should try to only demonstrate a single concept so they are easy to
-            locate based on their name.  These OpModes may not produce a drivable robot.
-
-After the prefix, other conventions will apply:
-
-* Sensor class names are constructed as:    Sensor - Company - Type
-* Robot class names are constructed as:     Robot - Mode - Action - OpModetype
-* Concept class names are constructed as:   Concept - Topic - OpModetype
-
-Once you are familiar with the range of samples available, you can choose one to be the
-basis for your own robot.  In all cases, the desired sample(s) needs to be copied into
-your TeamCode module to be used.
-
-This is done inside Android Studio directly, using the following steps:
-
- 1) Locate the desired sample class in the Project/Android tree.
-
- 2) Right click on the sample class and select "Copy"
-
- 3) Expand the  TeamCode/java folder
-
- 4) Right click on the org.firstinspires.ftc.teamcode folder and select "Paste"
-
- 5) You will be prompted for a class name for the copy.
-    Choose something meaningful based on the purpose of this class.
-    Start with a capital letter, and remember that there may be more similar classes later.
-
-Once your copy has been created, you should prepare it for use on your robot.
-This is done by adjusting the OpMode's name, and enabling it to be displayed on the
-Driver Station's OpMode list.
-
-Each OpMode sample class begins with several lines of code like the ones shown below:
+## Package layout
 
 ```
- @TeleOp(name="Template: Linear OpMode", group="Linear Opmode")
- @Disabled
+teamcode/
+├── opmodes/                      OpModes shown on the Driver Station
+│   ├── RobotTeleop.java          abstract TeleOp, all driver logic (see Controls)
+│   ├── BlueTeleop / RedTeleop    1-line subclasses: isRed() picks the alliance
+│   ├── blueCornerShoot.java      "Blue Corner Shoot" auto: paths + timed shoot (used at scrimmage)
+│   ├── BlueCorner.java           "Blue Corner" auto: short park path
+│   ├── RobotAutonomous.java      example auto: path + AprilTag relocalization + aim at goal
+│   ├── ShooterConstants.java     shooter velocity PIDF (TUNED=false -> SDK defaults)
+│   ├── ShooterPidTuner.java      live PIDF tuner for the "shoot" motor (Debug group)
+│   ├── PinpointDiagnostic.java   raw Pinpoint encoders/pose (Debug group)
+│   ├── TurretTest.java           turret motor between 2 editable encoder positions (Debug group;
+│   │                             TURRET_MOTOR_NAME is blank until the motor is configured)
+│   └── runMotor.java             spins a motor named "motor" at full power (bench test)
+├── pedro/
+│   ├── Constants.java            Pedro 3 config: motor names/directions, Pinpoint pod offsets,
+│   │                             Foresight follower gains (from AutoTune). Constants.create(hw) -> Follower
+│   ├── Tuning.java + procedures/ AutoTune procedures (http://192.168.43.1:10158 on robot Wi-Fi)
+│   ├── FieldNavigator.java       pure-geometry obstacle-avoiding route planner (Dijkstra over
+│   │                             inflated obstacle corners); used by TeleOp D-pad auto-drive
+│   ├── GoalAligner.java          fixed-shooter aim at the alliance basket (heading math + PD turn)
+│   └── PoseStorage.java          static Pose handed from auto -> TeleOp
+└── vision/
+    ├── LimelightAprilTagSubsystem.java  thin Limelight3A wrapper (pipeline 0, 100 Hz poll),
+    │                                    tx/ty/ids, cached LLResult, legacy MegaTag2 pose helper
+    ├── VisionConstants.java             ** Limelight mount (x, y, z, yaw, pitch) **, goal tag
+    │                                    field positions, relocalization filter settings
+    └── AprilTagLocalizer.java           corrects Follower X/Y when a goal tag is visible
 ```
 
-The name that will appear on the driver station's "opmode list" is defined by the code:
- ``name="Template: Linear OpMode"``
-You can change what appears between the quotes to better describe your opmode.
-The "group=" portion of the code can be used to help organize your list of OpModes.
+## Hardware map names (must match the Driver Station config)
 
-As shown, the current OpMode will NOT appear on the driver station's OpMode list because of the
-  ``@Disabled`` annotation which has been included.
-This line can simply be deleted , or commented out, to make the OpMode visible.
+| Name | Device | Used in |
+|---|---|---|
+| `flmotor` `frmotor` `blmotor` `brmotor` | drive motors (left side REVERSE) | `pedro/Constants` |
+| `pinpoint` | goBILDA Pinpoint (4-bar pods) | `pedro/Constants` |
+| `limelight` | Limelight 3A | `LimelightAprilTagSubsystem` |
+| `shoot` | shooter motor (DcMotorEx, velocity mode, 28 ticks/rev) | TeleOp, autos, PID tuner |
+| `feed` | feeder motor | TeleOp, autos |
+| `intake` | intake motor (REVERSE) | TeleOp, autos |
+| `shooterball` | servo (big/small positions, hood-like) | TeleOp |
 
+## Coordinates (important)
 
+- **Pedro field frame**, inches, origin = blue-side bottom-left wall corner, field measured as
+  **141.5 in** (not 144). Center = **70.75** (`VisionConstants.FIELD_CENTER_IN`,
+  `RobotTeleop.MIRROR_X`). Heading in radians, CCW positive, 0 = +x.
+- **Red = blue mirrored across x = 70.75**: `x -> 141.5 - x`, `heading -> 180° - heading`.
+  TeleOp targets are written as blue values and mirrored by `alliancePose()`.
+- Goals (baskets) are in the top corners: blue goal tag 20 ≈ (15.1, 129.1), red goal tag 24 ≈
+  (126.4, 129.1), height 29.5 in. These come from the SDK's `AprilTagGameDatabase` (FTC frame,
+  origin at center), converted with `VisionConstants.ftcToPedro`: `pedroX = ftcY + 70.75`,
+  `pedroY = 70.75 - ftcX`. Obelisk tags 21-23 are never used for localization.
+- **Robot frame**: +X forward, +Y left, origin = robot center (the point Pinpoint pod offsets
+  are measured from).
+- `follower.manual(forward, strafe, turn)`: +strafe = left, +turn = CCW (left).
+  `GamepadEx.getLeftY()` is already un-inverted; TeleOp uses `strafe = -leftX`, `turn = -rightX`.
 
-## ADVANCED Multi-Team App management:  Cloning the TeamCode Module
+## Pose pipeline
 
-In some situations, you have multiple teams in your club and you want them to all share
-a common code organization, with each being able to *see* the others code but each having
-their own team module with their own code that they maintain themselves.
+1. Auto starts from a hard-coded pose, writes `PoseStorage.pose` every loop.
+2. TeleOp starts from `PoseStorage.pose`, or `BLUE_DEFAULT_START` (mirrored) if no auto ran
+   since the app started (telemetry shows "DEFAULT START").
+3. Each loop: `follower.update()` -> `limelight.updateRobotYaw(...)` -> `limelight.update()` ->
+   `tagLocalizer.update(follower)`. Keep this order.
 
-In this situation, you might wish to clone the TeamCode module, once for each of these teams.
-Each of the clones would then appear along side each other in the Android Studio module list,
-together with the FtcRobotController module (and the original TeamCode module).
+### AprilTag relocalization (`vision/AprilTagLocalizer`)
+- Uses only goal tags (20/24). Distance = length of the tag's 3D camera-space position (PnP),
+  flattened using tag height and `CAMERA_Z_IN`. Fallback if no 3D pose: `(tagZ - camZ)/tan(pitch + ty)`.
+- Field bearing = robot heading + `CAMERA_YAW_DEG` - tx. Camera pos = tag - dist·(cos, sin).
+  Robot center = camera pos - mount offset rotated by heading. `robotPoseFromTag` is pure math.
+- **Only X/Y are corrected. Heading always comes from the Pinpoint IMU.**
+- Filters: frame staleness, turn rate, speed, max distance, N consecutive agreeing frames,
+  then blends (`CORRECTION_GAIN`), or snaps if more than `SNAP_IN` off. All in `VisionConstants`.
+- Does **not** depend on the camera pose set in the Limelight web UI. The older
+  `LimelightAprilTagSubsystem.getFieldPoseMT2()` does, and is no longer used by any OpMode.
 
-Selective Team phones can then be programmed by selecting the desired Module from the pulldown list
-prior to clicking to the green Run arrow.
+### Limelight mount: fill in `vision/VisionConstants.java`
+`CAMERA_X_IN` (forward of center), `CAMERA_Y_IN` (left of center), `CAMERA_Z_IN` (lens height
+above the floor), `CAMERA_YAW_DEG` (0 = faces forward, 180 = faces back), `CAMERA_PITCH_DEG`
+(up-tilt, used only for the fallback). **The current values are placeholders.**
 
-Warning:  This is not for the inexperienced Software developer.
-You will need to be comfortable with File manipulations and managing Android Studio Modules.
-These changes are performed OUTSIDE of Android Studios, so close Android Studios before you do this.
- 
-Also.. Make a full project backup before you start this :)
+## Goal aim (`pedro/GoalAligner`)
+- Target heading = atan2(goal - robot) - `SHOOTER_HEADING_OFFSET_DEG` (set 180 if the shooter
+  fires out the back). Aim point `BLUE_GOAL_X/Y` defaults to the blue goal tag position, and red
+  is mirrored.
+- TeleOp: `turnPower(pose, omega)` = PD (`KP`, `KD`), with min power, clamp and `TOLERANCE_DEG`.
+- Auto: `follower.hold(aligner.aimPose(pose))` uses Pedro's tuned heading controller.
 
-To clone TeamCode, do the following:
+## TeleOp controls (`RobotTeleop`)
 
-Note: Some names start with "Team" and others start with "team".  This is intentional.
+| Pad | Input | Action |
+|---|---|---|
+| 1 | left stick / right stick X | robot-centric drive / turn (deadzone 0.05) |
+| 1 | **hold RB** | **aim at basket**: aligner owns turn, sticks still translate; rumble when aligned; cancels auto-drive |
+| 1 | D-pad left / right | auto-drive to shoot spot / far side via FieldNavigator (any stick cancels) |
+| 1 | A | toggle `shooterball` servo big/small |
+| 1 | X | toggle intake |
+| 1 | Y | shoot cycle on/off: spin to target RPM, wait stable, pulse feeder (sticks cancel) |
+| 2 | hold X | reverse intake |
+| 2 | RB / LB | shooter target RPM ±50 |
+| 2 | D-pad L/R, D/U | live-tune servo small / big positions |
 
-1)  Using your operating system file management tools, copy the whole "TeamCode"
-    folder to a sibling folder with a corresponding new name, eg: "Team0417".
+## Shooter PID Tuner controls (`ShooterPidTuner`, all gamepad 1, robot doesn't drive)
 
-2)  In the new Team0417 folder, delete the TeamCode.iml file.
+| Input | Action |
+|---|---|
+| A | shooter on/off at target RPM |
+| Y | step test: target toggles between target and target - drop every 3 s |
+| hold X | full power to measure max speed; on release sets F = 32767 / max ticks/s |
+| hold B | fire balls (intake + feeder, only while the shooter is on); shows RPM dip and recovery time |
+| D-pad up/down | select P / I / D / F / target rpm / step drop |
+| D-pad right/left | increase / decrease the selected value (applied live) |
+| RB / LB | step size x10 / ÷10 |
 
-3)  the new Team0417 folder, rename the "src/main/java/org/firstinspires/ftc/teamcode" folder
-    to a matching name with a lowercase 'team' eg:  "team0417".
+Copy the final P/I/D/F from telemetry into `ShooterConstants`, then set `TUNED = true`.
 
-4)  In the new Team0417/src/main folder, edit the "AndroidManifest.xml" file, change the line that contains
-         package="org.firstinspires.ftc.teamcode"
-    to be
-         package="org.firstinspires.ftc.team0417"
-
-5)  Add:    include ':Team0417' to the "/settings.gradle" file.
-    
-6)  Open up Android Studios and clean out any old files by using the menu to "Build/Clean Project""
+## Known TODO / gotchas
+- `ShooterConstants.TUNED = false`: run Shooter PID Tuner, then paste the values in.
+- `FieldNavigator.OBSTACLES`, `BLUE_SHOOT`, `BLUE_FAR_SIDE` and auto poses were measured by the team. Don't
+  "fix" them to nominal field values.
+- `RobotAutonomous` start/end poses are placeholders (0,0 -> 24,0).
+- `blueCornerShoot` doesn't relocalize or aim yet. Copy the `updateLocalization` / `alignToGoal`
+  pattern from `RobotAutonomous` if needed.
+- When pasting Pedro Visualizer exports, don't paste its `Paths` class (it clashes with
+  `com.pedropathing.api.Paths`).

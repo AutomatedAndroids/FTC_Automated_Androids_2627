@@ -50,6 +50,11 @@ public class LimelightAprilTagSubsystem extends SubsystemBase {
         latestResult = limelight.getLatestResult();
     }
 
+    /** Result cached by the last update(), or null. */
+    public LLResult getLatestResult() {
+        return latestResult;
+    }
+
     public boolean hasTarget() {
         return latestResult != null && latestResult.isValid();
     }
@@ -119,11 +124,15 @@ public class LimelightAprilTagSubsystem extends SubsystemBase {
         if (botpose == null) return null;
         // Limelight reports meters in FTC field coordinates (origin at field center); Pedro Pathing
         // works in inches with the origin in the bottom-left corner and axes rotated 90 degrees.
-        // Pedro 3 has no built-in converter, so rotate + translate by hand.
+        // Pedro 3 has no built-in converter, so rotate + translate by hand. Field center is
+        // VisionConstants.FIELD_CENTER_IN (70.75 on this team's 141.5 in field, not 72).
+        // Prefer AprilTagLocalizer, which uses the camera mount from VisionConstants instead of
+        // the camera pose configured in the Limelight web UI.
         double xIn = botpose.getPosition().x * 39.3700787;
         double yIn = botpose.getPosition().y * 39.3700787;
         double headingRad = Math.toRadians(botpose.getOrientation().getYaw());
-        return new Pose(yIn + 72, 72 - xIn, headingRad - Math.PI / 2);
+        double[] xy = VisionConstants.ftcToPedro(xIn, yIn);
+        return new Pose(xy[0], xy[1], headingRad - Math.PI / 2);
     }
 
     public Limelight3A getLimelight() {

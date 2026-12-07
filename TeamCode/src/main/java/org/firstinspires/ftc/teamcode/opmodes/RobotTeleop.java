@@ -2,7 +2,6 @@ package org.firstinspires.ftc.teamcode.opmodes;
 
 import static com.pedropathing.api.Paths.line;
 
-import com.arcrobotics.ftclib.controller.PController;
 import com.arcrobotics.ftclib.gamepad.GamepadEx;
 import com.arcrobotics.ftclib.gamepad.GamepadKeys;
 import com.arcrobotics.ftclib.hardware.motors.Motor;
@@ -21,7 +20,9 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.pedro.FieldNavigator;
+import org.firstinspires.ftc.teamcode.pedro.GoalAligner;
 import org.firstinspires.ftc.teamcode.pedro.PoseStorage;
+import org.firstinspires.ftc.teamcode.vision.AprilTagLocalizer;
 import org.firstinspires.ftc.teamcode.vision.LimelightAprilTagSubsystem;
 
 import java.util.ArrayList;
@@ -36,8 +37,12 @@ import java.util.List;
  *
  * Input handling: FTCLib's GamepadEx for clean button-edge detection.
  *
- * Vision: hold the right bumper to have a Limelight AprilTag lock override the turn stick and
- * spin the robot to face the target tag (FTCLib PController closes the loop on tx).
+ * Vision: whenever the Limelight sees a goal AprilTag, AprilTagLocalizer corrects the field X/Y
+ * (mount offsets in vision/VisionConstants).
+ *
+ * Goal aim (fixed turret): hold driver RIGHT BUMPER and GoalAligner overrides the turn stick to
+ * point the shooter at this alliance's basket from the field pose; translation sticks still work.
+ * Cancels auto-drive. Rumbles once when aligned.
  *
  * Auto-drive: driver D-pad left drives to the shoot spot, D-pad right to the far side, routing
  * around field obstacles with FieldNavigator (2 in clearance). Any stick input cancels it. Field
@@ -65,13 +70,6 @@ public abstract class RobotTeleop extends LinearOpMode {
     private Path finalLeg;
     private final ElapsedTime turnTimer = new ElapsedTime();
     private String autoDriveStatus = "off";
-
-    // Set this to whichever tag id you want to auto-aim at.
-    public static final int TARGET_TAG_ID = 20;
-
-    // Tune this: output = kP * (tag tx in degrees). Flip the sign below if the robot turns
-    // away from the tag instead of towards it.
-    public static final double AIM_KP = 0.025;
 
     // Neither the FTC SDK nor FTCLib applies a joystick deadzone, so a stick that rests
     // slightly off center drives the robot on its own. Raise this if it still creeps.
@@ -104,7 +102,9 @@ public abstract class RobotTeleop extends LinearOpMode {
         follower.setPose(poseFromAuto ? PoseStorage.pose : alliancePose(BLUE_DEFAULT_START));
 
         LimelightAprilTagSubsystem limelight = new LimelightAprilTagSubsystem(hardwareMap);
-        PController aimController = new PController(AIM_KP);
+        AprilTagLocalizer tagLocalizer = new AprilTagLocalizer(limelight);
+        GoalAligner goalAligner = new GoalAligner(isRed());
+        boolean wasAligned = false;
 
         GamepadEx driverOp = new GamepadEx(gamepad1);
         GamepadEx operaterOp = new GamepadEx(gamepad2);
@@ -136,6 +136,7 @@ public abstract class RobotTeleop extends LinearOpMode {
             follower.update();
             limelight.updateRobotYaw(Math.toDegrees(follower.pose().heading()));
             limelight.update();
+            tagLocalizer.update(follower);
 
             // GamepadEx.getLeftY() already un-inverts the SDK's stick axis, so don't negate again.
             double forward = deadzone(driverOp.getLeftY());
@@ -145,12 +146,18 @@ public abstract class RobotTeleop extends LinearOpMode {
             double ticksPerSecond = shooter.getVelocity();
             double rpm = (ticksPerSecond / SHOOTER_TICKS_PER_REV) * 60.0;
 
-//            boolean aimAssist = driverOp.getButton(GamepadKeys.Button.RIGHT_BUMPER);
-//            if (aimAssist && limelight.canSeeTag(TARGET_TAG_ID)) {
-//                turn = -aimController.calculate(limelight.getTx(), 0);
-//            }
+            boolean aiming = driverOp.getButton(GamepadKeys.Button.RIGHT_BUMPER);
+            if (aiming && autoDrive != AutoDrive.OFF) {
+                autoDrive = AutoDrive.OFF;
+                autoDriveStatus = "cancelled by aim";
+            }
+            boolean aligned = goalAligner.isAligned(follower.pose());
+            if (aiming && aligned && !wasAligned) gamepad1.rumble(150);
+            wasAligned = aiming && aligned;
 
-            if (autoDrive == AutoDrive.OFF) {
+            if (aiming) {
+                // D-pad auto-drive is ignored while aiming.
+            } else if (autoDrive == AutoDrive.OFF) {
                 if (driverOp.wasJustPressed(GamepadKeys.Button.DPAD_LEFT)) {
                     startAutoDrive(follower, alliancePose(BLUE_SHOOT), "shoot spot");
                 } else if (driverOp.wasJustPressed(GamepadKeys.Button.DPAD_RIGHT)) {
@@ -161,7 +168,11 @@ public abstract class RobotTeleop extends LinearOpMode {
                 autoDriveStatus = "cancelled by stick";
             }
 
-            if (autoDrive == AutoDrive.OFF) {
+            if (aiming) {
+                // Driver translates; the aligner owns the turn.
+                follower.manual(forward, strafe,
+                        goalAligner.turnPower(follower.pose(), follower.velocity().omega));
+            } else if (autoDrive == AutoDrive.OFF) {
                 // Robot-centric. For field-centric, wrap with ManualDrive.fieldCentric(..., follower.pose().heading()).
                 follower.manual(forward, strafe, turn);
             } else {
@@ -261,7 +272,12 @@ public abstract class RobotTeleop extends LinearOpMode {
                 telemetry.addData("tag " + tag.getFiducialId() + " angle to ground (deg)", "%.1f",
                         LimelightAprilTagSubsystem.getTagAngleToGroundDeg(tag));
             }
-//            telemetry.addData("aim assist active", aimAssist);
+            telemetry.addData("goal aim (hold RB)", aiming ? (aligned ? "ALIGNED" : "aiming") : "off");
+            telemetry.addData("goal dist (in) / heading err (deg)", "%.1f / %.1f",
+                    goalAligner.distanceToGoal(follower.pose()),
+                    Math.toDegrees(goalAligner.headingError(follower.pose())));
+            telemetry.addData("tag relocalize", tagLocalizer.getStatus());
+            telemetry.addData("tag corrections", tagLocalizer.getCorrectionCount());
             telemetry.addData("shooter ball big", SHOOTER_BALL_BIG);
             telemetry.addData("shooter ball big deg", SHOOTER_BALL_BIG * 57.2958);
             telemetry.addData("shooter ball small", SHOOTER_BALL_SMALL);

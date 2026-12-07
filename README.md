@@ -1,3 +1,5 @@
+> **Team code guide:** see [`TeamCode/src/main/java/org/firstinspires/ftc/teamcode/readme.md`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/readme.md) for the robot code structure, coordinates, hardware names and controls.
+
 ## NOTICE
 
 This repository contains the public FTC SDK for the DECODE (2025-2026) competition season.

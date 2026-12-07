@@ -6,6 +6,7 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
+import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
@@ -17,12 +18,15 @@ import com.qualcomm.robotcore.util.ElapsedTime;
  *   Y            step test on/off: target alternates between target and (target - step drop)
  *                every STEP_PERIOD_S so you can watch the response over and over
  *   hold X       measure F: runs full power, then sets F = 32767 / max ticks per second
+ *   hold B       fire balls: runs intake + feeder (only while the shooter is on) and measures the
+ *                RPM dip and how long the shooter takes to recover after each ball
  *   D-pad up/dn  select which value to change
  *   D-pad l/r    decrease / increase the selected value
  *   RB / LB      increment x10 / /10
  *
  * Suggested order: hold X to set F, zero I and D, raise P until it reaches the target quickly,
  * back off if it overshoots or oscillates, then add a little I only if it settles below target.
+ * Finish by holding B with balls loaded: a good tune has a small dip and a fast recovery.
  * Copy the final P/I/D/F into ShooterConstants and set TUNED = true.
  */
 @TeleOp(name = "Shooter PID Tuner", group = "Debug")
@@ -40,6 +44,10 @@ public class ShooterPidTuner extends LinearOpMode {
     public void runOpMode() {
         DcMotorEx shooter = hardwareMap.get(DcMotorEx.class, "shoot");
         ShooterConstants.apply(shooter);
+        // Same feed path as RobotTeleop, so B fires real balls through the shooter.
+        DcMotor feed = hardwareMap.get(DcMotor.class, "feed");
+        DcMotor intake = hardwareMap.get(DcMotor.class, "intake");
+        intake.setDirection(DcMotorSimple.Direction.REVERSE);
         PIDFCoefficients start = shooter.getPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER);
 
         // P, I, D, F, target rpm, step drop rpm
@@ -60,6 +68,11 @@ public class ShooterPidTuner extends LinearOpMode {
         double peakRpm = 0;
         double settleTime = -1;
         double lastTarget = -1;
+        // Load test (hold B): lowest RPM while feeding, and time to get back in band after a dip.
+        double loadMinRpm = Double.NaN;
+        boolean dipping = false;
+        ElapsedTime dipTimer = new ElapsedTime();
+        double lastRecoveryS = -1;
 
         telemetry.addLine("Shooter PID Tuner ready. A = shooter on/off, see file header for controls.");
         telemetry.update();
@@ -92,6 +105,22 @@ public class ShooterPidTuner extends LinearOpMode {
 
             double velocity = shooter.getVelocity();
             double rpm = velocity / TICKS_PER_REV * 60.0;
+
+            boolean feeding = pad.getButton(GamepadKeys.Button.B) && running
+                    && !pad.getButton(GamepadKeys.Button.X);
+            feed.setPower(feeding ? 1 : 0);
+            intake.setPower(feeding ? 1 : 0);
+            if (feeding && pad.wasJustPressed(GamepadKeys.Button.B)) loadMinRpm = rpm;
+            if (feeding) loadMinRpm = Math.min(loadMinRpm, rpm);
+            // A dip only counts if it starts while feeding, so spin-up isn't measured as recovery.
+            boolean belowBand = lastTarget > 0 && rpm < lastTarget - SETTLE_BAND_RPM;
+            if (feeding && belowBand && !dipping) {
+                dipping = true;
+                dipTimer.reset();
+            } else if (dipping && !belowBand) {
+                dipping = false;
+                lastRecoveryS = dipTimer.seconds();
+            }
 
             if (pad.getButton(GamepadKeys.Button.X)) {
                 // Open-loop full power to find the motor's top speed for the feedforward.
@@ -136,6 +165,13 @@ public class ShooterPidTuner extends LinearOpMode {
             telemetry.addData("peak since target change", "%.0f (overshoot %.0f)", peakRpm, peakRpm - lastTarget);
             telemetry.addData("settle time (+/-" + (int) SETTLE_BAND_RPM + " rpm)",
                     settleTime < 0 ? "not settled" : String.format("%.2f s", settleTime));
+            telemetry.addData("feeding (hold B)", feeding);
+            if (!Double.isNaN(loadMinRpm)) {
+                telemetry.addData("load dip", "min %.0f rpm (%.0f below target)",
+                        loadMinRpm, lastTarget - loadMinRpm);
+            }
+            telemetry.addData("recovery after ball",
+                    dipping ? "recovering..." : lastRecoveryS < 0 ? "-" : String.format("%.2f s", lastRecoveryS));
             if (maxTicksPerSecond > 0) {
                 telemetry.addData("measured max rpm", "%.0f", maxTicksPerSecond / TICKS_PER_REV * 60.0);
             }
@@ -151,5 +187,7 @@ public class ShooterPidTuner extends LinearOpMode {
         }
 
         shooter.setPower(0);
+        feed.setPower(0);
+        intake.setPower(0);
     }
 }
